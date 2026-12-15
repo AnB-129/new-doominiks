@@ -110,6 +110,17 @@
 </footer>
 
 <!-- Review Modal -->
+<div class="modal-overlay" id="modal-qris">
+  <div class="modal" style="max-width:380px;">
+    <div class="modal-header">
+      <span class="modal-title">Bayar QRIS</span>
+      <button class="modal-close" onclick="closeModal('modal-qris')">&times;</button>
+    </div>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:12px;">Kalau sudah bayar, jangan scan lagi. Tunggu admin memproses.</p>
+    <div id="pay-qris-box" style="text-align:center;"></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-review">
   <div class="modal" style="max-width:480px;">
     <div class="modal-header">
@@ -158,6 +169,7 @@
 
 <script src="../js/firebase-config.js"></script>
 <script src="../js/app.js"></script>
+<script src="../js/qris.js"></script>
 <script src="../js/chat-widget.js"></script>
 <script>
 let allOrders = [];
@@ -249,7 +261,8 @@ function renderOrders() {
           : (o.reviewed || reviewedOrderIds.has(o.id)) ? `<span style="font-size:12px;color:var(--text-muted);">✓ Diulas</span>` : ""}
       </td>
       <td>
-        <button class="btn btn-secondary btn-sm" onclick="openCSChatWithOrder('${o.orderId}')"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="vertical-align:-2px;margin-right:4px;"><path d="M12 3C7.03 3 3 6.58 3 11c0 2.08.93 3.97 2.45 5.4-.16 1.06-.58 2.4-1.45 3.6 1.62-.1 3.06-.62 4.2-1.32A10.6 10.6 0 0 0 12 19c4.97 0 9-3.58 9-8s-4.03-8-9-8Z"/></svg>Chat</button>
+        ${o.status === "pending" && o.paymentMethod === "qris" ? `<button class="btn btn-primary btn-sm" onclick="showPayQris('${o.orderId}', ${Number(o.total) || 0})">Bayar QRIS</button>` : ""}
+          <button class="btn btn-secondary btn-sm" onclick="openCSChatWithOrder('${o.orderId}')"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="vertical-align:-2px;margin-right:4px;"><path d="M12 3C7.03 3 3 6.58 3 11c0 2.08.93 3.97 2.45 5.4-.16 1.06-.58 2.4-1.45 3.6 1.62-.1 3.06-.62 4.2-1.32A10.6 10.6 0 0 0 12 19c4.97 0 9-3.58 9-8s-4.03-8-9-8Z"/></svg>Chat</button>
       </td>
     </tr>
   `).join("");
@@ -258,6 +271,11 @@ function renderOrders() {
 // ---- Review System ----
 const CLOUDINARY_CLOUD_NAME_R = "dnpvgpqka";
 const CLOUDINARY_UPLOAD_PRESET_R = "vaultstore";
+function showPayQris(orderId, total) {
+  openModal("modal-qris");
+  DoomQris.show(document.getElementById("pay-qris-box"), total, orderId);
+}
+
 let reviewRating = 0;
 let reviewOrderData = {};
 
