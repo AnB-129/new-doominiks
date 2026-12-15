@@ -167,10 +167,12 @@
         <div class="checkout-row"><span>Subtotal</span><span id="co-p-sub">-</span></div>
         <div class="checkout-row" id="co-p-discount-row" style="display:none;color:var(--green);"><span>Diskon Voucher</span><span id="co-p-discount">-</span></div>
         <div class="checkout-row"><span>Biaya Layanan</span><span id="co-p-fee">Rp 0</span></div>
+        <div class="checkout-row" id="co-p-code-row" style="display:none;"><span>Kode Unik</span><span id="co-p-code">-</span></div>
         <div class="checkout-row"><span>Total Bayar</span><span id="co-p-total" style="color:var(--gold);">-</span></div>
       </div>
+      <div id="co-qris-note" style="display:none;margin-top:16px;font-size:13px;color:var(--text-secondary);">QRIS dengan nominal otomatis muncul setelah pesanan dibuat. Tidak perlu kirim bukti bayar.</div>
       <!-- Upload Bukti Pembayaran -->
-      <div style="margin-top:16px;">
+      <div id="co-proof-section" style="margin-top:16px;">
         <div style="font-size:13px;font-weight:600;margin-bottom:8px;">Upload Bukti Pembayaran <span style="color:var(--red);font-weight:400;">* Wajib</span></div>
         <div class="proof-upload-area" onclick="document.getElementById('proof-file-input').click()">
           <input type="file" id="proof-file-input" accept="image/*" style="display:none;" onchange="handleProofUpload(event)" />
@@ -311,6 +313,7 @@ const CLOUDINARY_CLOUD_NAME_P = "dnpvgpqka";
 const CLOUDINARY_UPLOAD_PRESET_P = "vaultstore";
 </script>
 <script src="../js/app.js"></script>
+<script src="../js/qris.js"></script>
 <script>
 const PAYMENT_METHODS = [
   { id: "bank_transfer_bca", group: "Transfer Bank", name: "BCA Virtual Account", icon: "▪", fee: 1230 },
@@ -927,7 +930,22 @@ function removeVoucherCode() {
   document.getElementById("co-s-total").textContent = formatIDR(getBasePrice());
 }
 
+// Kode unik 1-99 supaya tiap pembayaran QRIS gampang dicocokkan di mutasi
+const qrisUniqueCode = 1 + Math.floor(Math.random() * 99);
+
+function setQrisMode(on) {
+  document.getElementById("co-proof-section").style.display = on ? "none" : "block";
+  document.getElementById("co-qris-note").style.display = on ? "block" : "none";
+  document.getElementById("co-p-code-row").style.display = on ? "flex" : "none";
+  document.getElementById("co-p-code").textContent = formatIDR(qrisUniqueCode);
+  document.getElementById("btn-place-order").textContent = on ? "Buat Pesanan & Tampilkan QRIS" : "Bayar Sekarang →";
+}
+
 async function goToPayment() {
+  selectedPayment = null;
+  setQrisMode(false);
+  document.getElementById("co-payment-info-display").style.display = "none";
+  document.getElementById("co-p-fee").textContent = formatIDR(0);
   const allFields = productData.fields || [{ id: "userId", required: true }, { id: "serverId", required: false }];
   const fields = allFields.filter(f => !f.typeId || f.typeId === selectedTopupType);
   gameFields = {};
@@ -1127,20 +1145,14 @@ async function selectPayment(id) {
     const calculatedFee = feePercent > 0
       ? Math.round(basePrice * feePercent / 100)
       : (selectedPayment?.fee || 0);
-    const total = basePrice + calculatedFee;
+    const total = basePrice + calculatedFee + (id === "qris" ? qrisUniqueCode : 0);
+    setQrisMode(id === "qris");
     document.getElementById("co-p-fee").textContent = formatIDR(calculatedFee);
     document.getElementById("co-p-total").textContent = formatIDR(total);
     selectedPayment.calculatedFee = calculatedFee;
 
     if (id === "qris") {
-      // QRIS: always use dedicated qrisImageUrl (the actual QR code), NOT pmData.imageUrl (that's just the logo)
-      const qrisUrl = settings.qrisImageUrl || null;
-      if (qrisUrl) {
-        document.getElementById("co-qris-img").src = qrisUrl;
-        document.getElementById("co-qris-amount").textContent = `Transfer tepat ${formatIDR(total)}`;
-        document.getElementById("co-qris-display").style.display = "block";
-        infoWrap.style.display = "block";
-      }
+      // QR ditampilkan setelah pesanan dibuat (lihat placeOrder)
     } else if (["gopay","ovo","dana","shopeepay","paypal"].includes(id)) {
       // E-Wallet: show account number + optional logo
       const number = pmData.accountNumber || null;
@@ -1198,14 +1210,15 @@ async function placeOrder() {
   if (!selectedPayment) { toast("Pilih metode pembayaran", "error"); return; }
   // Wajib upload bukti pembayaran
   const proofUrl = document.getElementById("proof-url").value;
-  if (!proofUrl) { toast("Upload bukti pembayaran terlebih dahulu", "error"); return; }
+  if (selectedPayment.id !== "qris" && !proofUrl) { toast("Upload bukti pembayaran terlebih dahulu", "error"); return; }
   const btn = event.target;
   btn.disabled = true; btn.textContent = "Memproses...";
   try {
     const orderId = generateOrderId();
     const actualFee = selectedPayment.calculatedFee ?? selectedPayment.fee ?? 0;
     const basePrice = getBasePrice();
-    const total = basePrice + actualFee;
+    const uniqueCode = selectedPayment.id === "qris" ? qrisUniqueCode : 0;
+    const total = basePrice + actualFee + uniqueCode;
     const orderData = {
       orderId,
       userId: currentUser.uid,
@@ -1218,6 +1231,7 @@ async function placeOrder() {
       itemPrice: selectedItem.price,
       fee: actualFee,
       total,
+      uniqueCode,
       voucherCode: appliedVoucher ? appliedVoucher.code : null,
       voucherDiscount: appliedVoucher ? appliedVoucher.discountAmount : 0,
       paymentMethod: selectedPayment.id,
@@ -1225,7 +1239,7 @@ async function placeOrder() {
       gameFields,
       robloxAvatarUrl: window._robloxAvatarUrl || null,
       status: "pending",
-      proofImageUrl: document.getElementById("proof-url").value || null,
+      proofImageUrl: selectedPayment.id === "qris" ? null : (proofUrl || null),
       createdAt: firebase.firestore.FieldValue.serverTimestamp(),
     };
     await db.collection("orders").doc(orderId).set(orderData);
@@ -1257,6 +1271,12 @@ async function placeOrder() {
         Selesaikan pembayaran dalam <strong>2 jam</strong>. Setelah pembayaran dikonfirmasi, item akan otomatis dikirim ke akun kamu.
       </div>
     `;
+    if (selectedPayment.id === "qris") {
+      const box = document.getElementById("co-payment-instructions");
+      box.innerHTML = `<div id="co-dqris" style="text-align:center;"></div>
+        <div style="color:var(--text-secondary);margin-top:12px;line-height:1.7;">Nominal ${formatIDR(total)} sudah terisi otomatis. Cukup scan dan bayar, tidak perlu kirim bukti. Pesanan diproses setelah pembayaran dicek admin.</div>`;
+      DoomQris.show(document.getElementById("co-dqris"), total, orderId);
+    }
     document.getElementById("co-step-2").style.display = "none";
     document.getElementById("co-step-3").style.display = "block";
     toast("Pesanan berhasil dibuat!", "success");
@@ -1283,7 +1303,7 @@ async function placeOrder() {
     console.error(e);
     toast("Gagal membuat pesanan. Coba lagi.", "error");
   }
-  btn.disabled = false; btn.textContent = "Bayar Sekarang →";
+  btn.disabled = false; btn.textContent = selectedPayment.id === "qris" ? "Buat Pesanan & Tampilkan QRIS" : "Bayar Sekarang →";
 }
 
 async function handleGoogleLogin() {
@@ -1321,7 +1341,6 @@ async function handleProofUpload(event) {
     );
     document.getElementById("proof-url").value = url;
     document.getElementById("proof-status").innerHTML = `<span style="color:var(--green);">✓ Bukti berhasil diupload</span>`;
-    document.getElementById("proof-confirm-row").style.display = "flex";
   } catch(e) {
     toast(e.message || "Upload gagal, coba lagi", "error");
     document.getElementById("proof-status").textContent = "Upload gagal.";
@@ -1443,4 +1462,4 @@ loadProduct();
 loadProductReviews();
 </script>
 </body>
-</html>
+</html>q
