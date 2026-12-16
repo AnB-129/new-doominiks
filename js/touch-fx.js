@@ -1,7 +1,11 @@
 // Efek bintang kuning-hitam tiap klik/tap. Satu canvas, tanpa library.
 (function () {
-  if (window.__touchFx || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (window.__touchFx) return;
   window.__touchFx = true;
+  // mode kurangi animasi: tetap muncul, tapi lebih sedikit dan tanpa cincin
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function start() {
 
   const cv = document.createElement("canvas");
   cv.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2147483000;";
@@ -39,8 +43,8 @@
   }
 
   function burst(x, y) {
-    rings.push({ x, y, t: 0 });
-    for (let i = 0; i < 16 && parts.length < 240; i++) {
+    if (!calm) rings.push({ x, y, t: 0 });
+    for (let i = 0; i < (calm ? 6 : 16) && parts.length < 240; i++) {
       const a = rand(0, Math.PI * 2), v = rand(90, 320);
       parts.push({
         x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40,
@@ -89,4 +93,8 @@
   }
 
   addEventListener("pointerdown", e => burst(e.clientX, e.clientY), { passive: true, capture: true });
+  }
+
+  if (document.body) start();
+  else document.addEventListener("DOMContentLoaded", start);
 })();
