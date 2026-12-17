@@ -894,11 +894,20 @@ async function applyVoucherCode() {
       toast(`Minimal belanja ${formatIDR(v.minPurchase)} buat pakai voucher ini`, "error");
       return;
     }
-    // Cek voucher khusus produk tertentu (productIds kosong/tidak ada = berlaku semua produk)
-    const allowedIds = Array.isArray(v.productIds) ? v.productIds : [];
-    if (allowedIds.length && !allowedIds.includes(productData.id)) {
-      toast("Voucher ini tidak berlaku untuk produk ini", "error");
-      return;
+    // Cek voucher khusus produk/tipe tertentu.
+    // productIds = produk penuh (semua tipe di dalamnya ikut), typeKeys = tipe tertentu ("productId:typeId").
+    // Keduanya kosong/tidak ada = berlaku untuk semua produk.
+    const vPids = Array.isArray(v.productIds) ? v.productIds : [];
+    const vTypeKeys = Array.isArray(v.typeKeys) ? v.typeKeys : [];
+    if (vPids.length || vTypeKeys.length) {
+      const okProduct = vPids.includes(productData.id);
+      const okType = !!selectedTopupType && vTypeKeys.includes(`${productData.id}:${selectedTopupType}`);
+      if (!okProduct && !okType) {
+        toast(vTypeKeys.length && !vPids.length && !selectedTopupType
+          ? "Voucher ini khusus tipe tertentu, pilih tipe top up dulu"
+          : "Voucher ini tidak berlaku untuk produk/tipe ini", "error");
+        return;
+      }
     }
     // Cek limit pemakaian per-user
     const perUserLimit = v.perUserLimit || 1;
@@ -1234,6 +1243,7 @@ async function placeOrder() {
       userPhotoURL: currentUser.photoURL || null,
       productId: productData.id,
       productName: productData.name,
+      topupTypeId: selectedTopupType ? String(selectedTopupType) : null,
       itemName: selectedItem.name,
       itemPrice: selectedItem.price,
       fee: actualFee,
