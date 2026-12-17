@@ -75,18 +75,19 @@
       </div>
     </div>
     <div class="form-group">
-      <label class="form-label">Berlaku untuk Produk</label>
+      <label class="form-label">Berlaku untuk</label>
       <div style="display:flex;gap:16px;margin-bottom:8px;flex-wrap:wrap;">
         <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
           <input type="radio" name="v-scope" value="all" checked onchange="onScopeChange()" style="accent-color:var(--gold);" /> Semua produk
         </label>
         <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
-          <input type="radio" name="v-scope" value="specific" onchange="onScopeChange()" style="accent-color:var(--gold);" /> Produk tertentu
+          <input type="radio" name="v-scope" value="specific" onchange="onScopeChange()" style="accent-color:var(--gold);" /> Produk / tipe tertentu
         </label>
       </div>
       <div id="v-products-wrap" style="display:none;">
         <input class="form-input" id="v-products-search" placeholder="Cari produk..." oninput="renderProductPicker()" style="margin-bottom:8px;" />
         <div id="v-products-list" style="max-height:200px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg-panel);padding:6px;"></div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">Centang produk = semua tipe di dalamnya ikut dapat voucher. Mau lebih spesifik? Centang tipe tertentu saja.</div>
         <div id="v-products-count" style="font-size:11px;color:var(--text-muted);margin-top:4px;"></div>
       </div>
     </div>
@@ -148,14 +149,22 @@
 let allVouchers = [];
 let vouchersUnsubscribe = null;
 let editingCode = null;
-let allProducts = [];          // [{id, name, category}]
-let selectedProductIds = new Set();
+let allProducts = [];          // [{id, name, category, types:[{id,name}]}]
+let selectedProductIds = new Set();   // produk penuh (semua tipe ikut)
+let selectedTypeKeys = new Set();     // tipe tertentu: "productId:typeId"
 
 async function loadProductsForPicker() {
   try {
     const snap = await db.collection("products").get();
-    allProducts = snap.docs.map(d => ({ id: d.id, name: d.data().name || d.id, category: d.data().category || "" }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    allProducts = snap.docs.map(d => {
+      const x = d.data();
+      return {
+        id: d.id,
+        name: x.name || d.id,
+        category: x.category || "",
+        types: (x.topupTypes || []).filter(t => t && t.id).map(t => ({ id: String(t.id), name: t.name || String(t.id) })),
+      };
+    }).sort((a, b) => a.name.localeCompare(b.name));
     renderVouchersTable();
   } catch (e) { console.error("Gagal load produk:", e); }
 }
@@ -171,38 +180,86 @@ function onScopeChange() {
   if (getScope() === "specific") renderProductPicker();
 }
 
+function updatePickerCount() {
+  document.getElementById("v-products-count").textContent =
+    `${selectedProductIds.size} produk penuh, ${selectedTypeKeys.size} tipe tertentu dipilih`;
+}
+
 function renderProductPicker() {
   const q = document.getElementById("v-products-search").value.trim().toLowerCase();
   const list = document.getElementById("v-products-list");
-  const items = allProducts.filter(p => !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q));
+  const items = allProducts.filter(p => !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)
+    || p.types.some(t => t.name.toLowerCase().includes(q)));
   if (!allProducts.length) {
     list.innerHTML = `<div style="padding:10px;font-size:12px;color:var(--text-muted);">Belum ada produk.</div>`;
   } else if (!items.length) {
     list.innerHTML = `<div style="padding:10px;font-size:12px;color:var(--text-muted);">Produk tidak ditemukan.</div>`;
   } else {
-    list.innerHTML = items.map(p => `
-      <label style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;font-size:13px;cursor:pointer;">
-        <input type="checkbox" data-pid="${escH(p.id)}" ${selectedProductIds.has(p.id) ? "checked" : ""} onchange="toggleProductSel(this)" style="width:15px;height:15px;accent-color:var(--gold);" />
-        <span style="flex:1;min-width:0;">${escH(p.name)}</span>
-        ${p.category ? `<span style="font-size:11px;color:var(--text-muted);">${escH(p.category)}</span>` : ""}
-      </label>`).join("");
+    list.innerHTML = items.map(p => {
+      const full = selectedProductIds.has(p.id);
+      const typeRows = p.types.map(t => {
+        const key = p.id + ":" + t.id;
+        const checked = full || selectedTypeKeys.has(key);
+        return `<label style="display:flex;align-items:center;gap:8px;padding:4px 8px 4px 32px;font-size:12px;cursor:${full ? "default" : "pointer"};${full ? "opacity:.6;" : ""}">
+          <input type="checkbox" data-pid="${escH(p.id)}" data-tid="${escH(t.id)}" ${checked ? "checked" : ""} ${full ? "disabled" : ""} onchange="toggleTypeSel(this)" style="width:14px;height:14px;accent-color:var(--gold);" />
+          <span style="flex:1;min-width:0;">${escH(t.name)}</span>
+        </label>`;
+      }).join("");
+      return `<div style="border-bottom:1px solid var(--border);padding:2px 0;">
+        <label style="display:flex;align-items:center;gap:8px;padding:6px 8px;font-size:13px;font-weight:600;cursor:pointer;">
+          <input type="checkbox" data-pid="${escH(p.id)}" ${full ? "checked" : ""} onchange="toggleProductSel(this)" style="width:15px;height:15px;accent-color:var(--gold);" />
+          <span style="flex:1;min-width:0;">${escH(p.name)}</span>
+          ${p.types.length ? `<span style="font-size:11px;font-weight:400;color:var(--text-muted);">${p.types.length} tipe</span>` : ""}
+        </label>${typeRows}</div>`;
+    }).join("");
   }
-  document.getElementById("v-products-count").textContent = `${selectedProductIds.size} produk dipilih`;
+  updatePickerCount();
 }
 
 function toggleProductSel(el) {
   const id = el.dataset.pid;
-  if (el.checked) selectedProductIds.add(id); else selectedProductIds.delete(id);
-  document.getElementById("v-products-count").textContent = `${selectedProductIds.size} produk dipilih`;
+  if (el.checked) {
+    selectedProductIds.add(id);
+    // tipe individual tidak perlu lagi, produk penuh sudah mencakup semuanya
+    [...selectedTypeKeys].forEach(k => { if (k.startsWith(id + ":")) selectedTypeKeys.delete(k); });
+  } else {
+    selectedProductIds.delete(id);
+  }
+  renderProductPicker();
+}
+
+function toggleTypeSel(el) {
+  const key = el.dataset.pid + ":" + el.dataset.tid;
+  if (el.checked) selectedTypeKeys.add(key); else selectedTypeKeys.delete(key);
+  // kalau semua tipe satu produk dicentang -> jadikan produk penuh
+  const p = allProducts.find(x => x.id === el.dataset.pid);
+  if (p && p.types.length && p.types.every(t => selectedTypeKeys.has(p.id + ":" + t.id))) {
+    selectedProductIds.add(p.id);
+    p.types.forEach(t => selectedTypeKeys.delete(p.id + ":" + t.id));
+    renderProductPicker();
+    return;
+  }
+  updatePickerCount();
 }
 
 function scopeLabel(v) {
-  const ids = Array.isArray(v.productIds) ? v.productIds : [];
-  if (!ids.length) return `<span style="font-size:12px;color:var(--text-secondary);">Semua produk</span>`;
-  const names = ids.map(id => (allProducts.find(p => p.id === id) || {}).name || "(produk dihapus)");
-  const shown = names.slice(0, 2).map(escH).join(", ");
-  const more = names.length > 2 ? ` +${names.length - 2} lainnya` : "";
-  return `<span style="font-size:12px;color:var(--gold);" title="${escH(names.join(", "))}">${shown}${more}</span>`;
+  const pids = Array.isArray(v.productIds) ? v.productIds : [];
+  const tkeys = Array.isArray(v.typeKeys) ? v.typeKeys : [];
+  if (!pids.length && !tkeys.length) return `<span style="font-size:12px;color:var(--text-secondary);">Semua produk</span>`;
+  const labels = [];
+  pids.forEach(id => {
+    const p = allProducts.find(x => x.id === id);
+    labels.push(p ? `${p.name} (semua tipe)` : "(produk dihapus)");
+  });
+  tkeys.forEach(k => {
+    const i = k.indexOf(":");
+    const p = allProducts.find(x => x.id === k.slice(0, i));
+    const t = p && p.types.find(x => x.id === k.slice(i + 1));
+    labels.push(p ? `${p.name} › ${t ? t.name : k.slice(i + 1)}` : "(produk dihapus)");
+  });
+  const shown = labels.slice(0, 2).map(escH).join(", ");
+  const more = labels.length > 2 ? ` +${labels.length - 2} lainnya` : "";
+  return `<span style="font-size:12px;color:var(--gold);" title="${escH(labels.join(", "))}">${shown}${more}</span>`;
 }
 
 function requireOwner(user) {
@@ -312,6 +369,7 @@ function resetVoucherForm() {
   document.getElementById("v-active").checked = true;
   document.querySelector('input[name="v-scope"][value="all"]').checked = true;
   selectedProductIds = new Set();
+  selectedTypeKeys = new Set();
   document.getElementById("v-products-search").value = "";
   onScopeChange();
   onVoucherTypeChange();
@@ -346,8 +404,10 @@ function openEditVoucher(code) {
   document.getElementById("v-desc").value = v.description || "";
   document.getElementById("v-active").checked = v.active !== false;
   const ids = Array.isArray(v.productIds) ? v.productIds : [];
-  if (ids.length) {
+  const tkeys = Array.isArray(v.typeKeys) ? v.typeKeys : [];
+  if (ids.length || tkeys.length) {
     selectedProductIds = new Set(ids);
+    selectedTypeKeys = new Set(tkeys);
     document.querySelector('input[name="v-scope"][value="specific"]').checked = true;
     onScopeChange();
   }
@@ -373,7 +433,8 @@ async function saveVoucher() {
   const active = document.getElementById("v-active").checked;
   const scope = getScope();
   const productIds = scope === "specific" ? [...selectedProductIds] : [];
-  if (scope === "specific" && !productIds.length) { toast("Pilih minimal 1 produk, atau pilih \"Semua produk\"", "error"); return; }
+  const typeKeys = scope === "specific" ? [...selectedTypeKeys] : [];
+  if (scope === "specific" && !productIds.length && !typeKeys.length) { toast("Pilih minimal 1 produk atau tipe, atau pilih \"Semua produk\"", "error"); return; }
 
   const btn = document.getElementById("v-save-btn");
   btn.disabled = true; btn.textContent = "Menyimpan...";
@@ -389,7 +450,8 @@ async function saveVoucher() {
       usageLimit: usageLimit > 0 ? usageLimit : null,
       perUserLimit,
       description: description || null,
-      productIds,   // [] = berlaku untuk semua produk
+      productIds,   // produk penuh (semua tipe ikut). productIds & typeKeys kosong = semua produk
+      typeKeys,     // tipe tertentu, format "productId:typeId"
       active,
       expiresAt: expiresVal ? new Date(expiresVal) : null,
     };
