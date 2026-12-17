@@ -7,6 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Kelola Pesanan &mdash; DOOMINIKS STORE Owner</title>
   <link rel="stylesheet" href="../../css/style.css" />
+  <link rel="stylesheet" href="../../css/theme.css" />
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
@@ -86,7 +87,7 @@
       </div>
       <div style="position:relative;flex:1;min-width:180px;">
         <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--text-muted);">⌕</span>
-        <input class="form-input" id="order-search" placeholder="Cari order ID, nama, email..." oninput="renderOrdersTable()" style="padding-left:38px;" />
+        <input class="form-input" id="order-search" placeholder="Cari order ID, nama, email, nominal..." oninput="renderOrdersTable()" style="padding-left:38px;" />
       </div>
     </div>
 
@@ -163,7 +164,7 @@ function renderOrdersTable() {
   const q = document.getElementById("order-search").value.toLowerCase();
   let filtered = allOrders.filter(o => {
     const matchStatus = statusFilter === "all" || o.status === statusFilter;
-    const matchQ = !q || o.orderId?.toLowerCase().includes(q) || o.userDisplayName?.toLowerCase().includes(q) || o.userEmail?.toLowerCase().includes(q) || o.productName?.toLowerCase().includes(q);
+    const matchQ = !q || o.orderId?.toLowerCase().includes(q) || o.userDisplayName?.toLowerCase().includes(q) || o.userEmail?.toLowerCase().includes(q) || o.productName?.toLowerCase().includes(q) || String(o.total).includes(q.replace(/\./g, ""));
     return matchStatus && matchQ;
   });
   const tbody = document.getElementById("orders-admin-tbody");
@@ -421,5 +422,6 @@ function onAuthReady(user) {
   loadOrders();
 }
 </script>
+<script src="../../js/fx.js"></script>
 </body>
 </html>
