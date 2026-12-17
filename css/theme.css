@@ -1,0 +1,85 @@
+/* DOOMINIKS STORE - theme layer. Dimuat SETELAH style.css, memakai variabel yang sama. */
+:root{--ease:cubic-bezier(.22,1,.36,1);--gold-grad:linear-gradient(120deg,#B8860B,#FFD700 45%,#FFA500 70%,#B8860B);}
+html{scroll-behavior:smooth}
+::selection{background:rgba(255,215,0,.35);color:#fff}
+*{scrollbar-width:thin;scrollbar-color:var(--gold-dim) transparent}
+:focus-visible{outline:2px solid var(--gold-light);outline-offset:2px}
+
+/* latar aurora */
+body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;opacity:.55;
+  background:radial-gradient(40% 35% at 15% 20%,rgba(255,200,40,.16),transparent 70%),
+             radial-gradient(35% 40% at 85% 15%,rgba(255,140,0,.10),transparent 70%),
+             radial-gradient(45% 40% at 60% 90%,rgba(212,160,23,.12),transparent 70%);
+  animation:fxAurora 22s ease-in-out infinite alternate}
+@keyframes fxAurora{to{transform:translate3d(3%,-4%,0) scale(1.08) rotate(2deg)}}
+body{animation:fxFade .5s var(--ease) both;transition:opacity .2s}
+body.fx-leave{opacity:0}
+@keyframes fxFade{from{opacity:0}}
+
+/* navbar kaca */
+.navbar{background:color-mix(in srgb,var(--bg-deep) 70%,transparent)!important;backdrop-filter:blur(16px) saturate(1.4);
+  -webkit-backdrop-filter:blur(16px) saturate(1.4);transition:box-shadow .3s,background .3s}
+.navbar.fx-scrolled{box-shadow:0 8px 30px rgba(0,0,0,.35),0 1px 0 rgba(255,215,0,.12)}
+.nav-links a{position:relative;transition:color .25s}
+.nav-links a::after{content:"";position:absolute;left:12%;right:12%;bottom:-6px;height:2px;border-radius:2px;
+  background:var(--gold-grad);transform:scaleX(0);transition:transform .35s var(--ease)}
+.nav-links a:hover::after,.nav-links a.active::after{transform:scaleX(1)}
+.nav-logo img{transition:transform .5s var(--ease)}
+.nav-logo:hover img{transform:rotate(-8deg) scale(1.12)}
+
+/* tombol */
+.btn{position:relative;overflow:hidden;isolation:isolate;transition:transform .25s var(--ease),box-shadow .3s,background-position .5s,border-color .25s,color .25s}
+.btn:active:not(:disabled){transform:scale(.96)}
+.btn-primary{background:var(--gold-grad)!important;background-size:220% 100%;color:#1A1206!important;border:0}
+.btn-primary:hover:not(:disabled){background-position:100% 0;transform:translateY(-2px);box-shadow:0 10px 28px rgba(255,190,30,.35),0 0 0 1px rgba(255,230,120,.4)}
+.btn-primary::after{content:"";position:absolute;top:0;left:-80%;width:50%;height:100%;z-index:-1;pointer-events:none;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg)}
+.btn-primary:hover::after{left:140%;transition:left .8s var(--ease)}
+.btn-secondary:hover:not(:disabled),.btn-ghost:hover:not(:disabled){transform:translateY(-2px);border-color:var(--gold);box-shadow:0 8px 22px rgba(0,0,0,.3)}
+.btn-success:hover:not(:disabled),.btn-danger:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.35)}
+.fx-ripple{position:absolute;border-radius:50%;pointer-events:none;z-index:0;background:rgba(255,255,255,.45);
+  transform:scale(0);animation:fxRipple .65s ease-out forwards}
+@keyframes fxRipple{to{transform:scale(1);opacity:0}}
+
+/* kartu */
+.card,.stat-card,.card-product{transition:transform .45s var(--ease),box-shadow .45s,border-color .3s,background-color .3s}
+.card:hover,.stat-card:hover,.card-product:hover{background-image:radial-gradient(420px circle at var(--mx,50%) var(--my,0%),rgba(255,215,0,.09),transparent 45%);
+  border-color:rgba(255,215,0,.35)}
+.card-product:hover{transform:translateY(-8px) scale(1.015);box-shadow:0 22px 50px rgba(0,0,0,.45),0 0 40px rgba(255,190,30,.14)}
+.stat-card:hover{transform:translateY(-4px)}
+.card-product img{transition:transform .8s var(--ease)}
+.card-product:hover img{transform:scale(1.08)}
+.cat-pill{transition:transform .3s var(--ease),border-color .25s,box-shadow .3s}
+.cat-pill:hover{transform:translateY(-3px) scale(1.04);box-shadow:0 10px 24px rgba(255,190,30,.18)}
+
+/* form, modal, tabel, badge */
+.form-input,.form-select,.form-textarea{transition:border-color .25s,box-shadow .3s,transform .25s}
+.form-input:focus,.form-select:focus,.form-textarea:focus{border-color:var(--gold-light)!important;box-shadow:0 0 0 4px rgba(255,215,0,.14),0 8px 24px rgba(0,0,0,.25)}
+.modal{animation:fxPop .45s var(--ease) both;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 1px rgba(255,215,0,.12)}
+.modal-overlay{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+@keyframes fxPop{from{opacity:0;transform:translateY(24px) scale(.94)}}
+tbody tr{transition:background-color .2s}
+tbody tr:hover{background:rgba(255,215,0,.05)}
+.badge-pending{animation:fxPulse 2s ease-in-out infinite}
+@keyframes fxPulse{50%{box-shadow:0 0 0 6px rgba(255,190,30,.0),0 0 14px rgba(255,190,30,.35)}}
+
+/* hero */
+.hero-title .accent{background:linear-gradient(100deg,#B8860B,#FFE066,#FFA500,#FFE066,#B8860B);background-size:250% 100%;
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:fxShine 6s linear infinite}
+@keyframes fxShine{to{background-position:-250% 0}}
+.hero-mascot-abs,.hero-mockup{animation:fxFloat 6s ease-in-out infinite}
+@keyframes fxFloat{50%{transform:translateY(-12px)}}
+
+/* sidebar owner */
+.sidebar-nav a{transition:transform .3s var(--ease),background-color .25s,color .25s}
+.sidebar-nav a:hover{transform:translateX(5px)}
+.sidebar-nav a.active{box-shadow:inset 3px 0 0 var(--gold-light),0 0 24px rgba(255,190,30,.08)}
+
+/* muncul saat scroll */
+.fx-reveal{opacity:0;transform:translateY(26px) scale(.98);transition:opacity .7s var(--ease),transform .7s var(--ease);transition-delay:var(--d,0ms)}
+.fx-reveal.fx-shown{opacity:1;transform:none}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  .fx-reveal{opacity:1;transform:none}
+}
