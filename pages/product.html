@@ -894,6 +894,12 @@ async function applyVoucherCode() {
       toast(`Minimal belanja ${formatIDR(v.minPurchase)} buat pakai voucher ini`, "error");
       return;
     }
+    // Cek voucher khusus produk tertentu (productIds kosong/tidak ada = berlaku semua produk)
+    const allowedIds = Array.isArray(v.productIds) ? v.productIds : [];
+    if (allowedIds.length && !allowedIds.includes(productData.id)) {
+      toast("Voucher ini tidak berlaku untuk produk ini", "error");
+      return;
+    }
     // Cek limit pemakaian per-user
     const perUserLimit = v.perUserLimit || 1;
     const usedDoc = await db.collection("vouchers").doc(code).collection("usedBy").doc(currentUser.uid).get();
