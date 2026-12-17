@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Kalkulator Robux &mdash; DOOMINIKS STORE Owner</title>
+  <link rel="stylesheet" href="../../css/style.css" />
+  <link rel="stylesheet" href="../../css/theme.css" />
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <style>
+    .calc-wrap{display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:900px}
+    .calc-result{font-family:var(--font-display);font-size:34px;font-weight:800;color:var(--gold-light);word-break:break-all;margin:6px 0 14px}
+    .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+    .chip{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;background:var(--bg-panel);border:1px solid var(--border);color:var(--text-primary);transition:var(--transition)}
+    .chip:hover{border-color:var(--gold)}
+    .chip.on{border-color:var(--gold-light);background:var(--gold-glow)}
+    .chip b{color:var(--text-muted);font-size:15px;line-height:1}
+    .chip b:hover{color:var(--red)}
+    @media(max-width:760px){.calc-wrap{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div class="page-loader" id="page-loader"><div class="loader-ring"></div></div>
+<div id="toast-container"></div>
+
+<div class="admin-layout">
+  <aside class="admin-sidebar">
+    <div class="sidebar-logo"><div class="brand">DOOMINIKS <span>STORE</span></div><div class="role">★ Owner Panel</div></div>
+    <div class="sidebar-section-title">Menu Utama</div>
+    <nav class="sidebar-nav">
+      <a href="dashboard.html"><span class="nav-icon">⬡</span>Dashboard</a>
+      <a href="products.html"><span class="nav-icon">◈</span>Produk</a>
+      <a href="orders.html"><span class="nav-icon">◷</span>Pesanan</a>
+      <a href="robux-calculator.html" class="active"><span class="nav-icon">◇</span>Kalkulator Robux</a>
+      <a href="chat.html"><span class="nav-icon">✉</span>Chat CS</a>
+      <a href="vouchers.html"><span class="nav-icon">✦</span>Voucher</a>
+    </nav>
+    <div class="sidebar-section-title" style="margin-top:8px;">Data</div>
+    <nav class="sidebar-nav">
+      <a href="users.html"><span class="nav-icon">◎</span>Pengguna</a>
+      <a href="leaderboard.html"><span class="nav-icon">◉</span>Leaderboard</a>
+    </nav>
+    <div class="sidebar-section-title" style="margin-top:8px;">Sistem</div>
+    <nav class="sidebar-nav">
+      <a href="announcement.html"><span class="nav-icon">📢</span>Pengumuman</a>
+      <a href="settings.html"><span class="nav-icon">⊙</span>Pengaturan</a>
+      <a href="../../index.html"><span class="nav-icon">◁</span>Ke Toko</a>
+    </nav>
+    <div style="margin-top:auto;padding-top:24px;border-top:1px solid var(--border);">
+      <button class="btn btn-ghost btn-sm btn-full" onclick="signOut()" style="color:var(--red);">→ Logout</button>
+    </div>
+  </aside>
+
+  <main class="admin-content">
+    <div class="admin-page-title">Kalkulator Robux</div>
+    <div class="admin-page-sub">Hitung harga Robux sesuai rate yang kamu atur sendiri</div>
+
+    <div class="calc-wrap">
+      <div class="card">
+        <div class="form-group">
+          <label class="form-label">Rate (Rp per 1 Robux)</label>
+          <input class="form-input" id="rate" inputmode="decimal" placeholder="contoh: 140" oninput="calc('robux')" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Jumlah Robux</label>
+          <input class="form-input" id="robux" inputmode="numeric" placeholder="contoh: 1000" oninput="calc('robux')" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Atau hitung dari uang (Rp)</label>
+          <input class="form-input" id="rupiah" inputmode="numeric" placeholder="contoh: 50000" oninput="calc('rupiah')" />
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-secondary btn-sm" onclick="resetCalc()">Kosongkan</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="stat-label">Total Harga</div>
+        <div class="calc-result" id="out-price">Rp 0</div>
+        <div class="stat-label">Robux didapat</div>
+        <div class="calc-result" id="out-robux" style="font-size:26px;color:var(--text-primary);">0</div>
+        <button class="btn btn-primary btn-sm" onclick="copyResult()">Salin hasil</button>
+
+        <div class="divider" style="margin:20px 0 14px;"></div>
+        <div class="stat-label">Rate tersimpan</div>
+        <div class="chips" id="chips"></div>
+        <div style="display:flex;gap:8px;margin-top:14px;">
+          <input class="form-input" id="new-label" placeholder="Nama (opsional)" style="flex:1;min-width:0;" />
+          <button class="btn btn-secondary btn-sm" onclick="saveRate()">+ Simpan rate</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="../../js/firebase-config.js"></script>
+<script src="../../js/app.js"></script>
+<script>
+const KEY = "robuxCalc";
+let state = { rate: 140, saved: [] };
+
+// angka gaya Indonesia: 1.000 = seribu, 140,5 = koma desimal
+const num = s => { const n = Number(String(s || "").replace(/\./g, "").replace(",", ".")); return isFinite(n) ? n : 0; };
+const fmtNum = n => new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(n);
+
+function requireOwner(user) {
+  if (!user || !isOwner(user.uid)) {
+    toast("Akses ditolak.", "error");
+    setTimeout(() => window.location.href = "../../index.html", 1500);
+    return false;
+  }
+  return true;
+}
+
+function calc(from) {
+  const rate = num(document.getElementById("rate").value);
+  let robux, price;
+  if (from === "rupiah") {
+    price = num(document.getElementById("rupiah").value);
+    robux = rate > 0 ? Math.floor(price / rate) : 0;
+    document.getElementById("robux").value = robux ? fmtNum(robux) : "";
+  } else {
+    robux = num(document.getElementById("robux").value);
+    price = Math.round(robux * rate);
+    document.getElementById("rupiah").value = price ? fmtNum(price) : "";
+  }
+  document.getElementById("out-price").textContent = formatIDR(price);
+  document.getElementById("out-robux").textContent = fmtNum(robux) + " Robux";
+  if (rate !== state.rate && rate > 0) { state.rate = rate; persist(); renderChips(); }
+}
+
+function renderChips() {
+  const box = document.getElementById("chips");
+  if (!state.saved.length) { box.innerHTML = `<span style="font-size:13px;color:var(--text-muted);">Belum ada. Atur rate lalu klik Simpan rate.</span>`; return; }
+  box.innerHTML = state.saved.map((s, i) => `
+    <span class="chip ${s.rate === state.rate ? "on" : ""}" onclick="useRate(${i})">
+      ${(s.label || "Rate").replace(/</g, "&lt;")} · Rp${fmtNum(s.rate)} <b onclick="event.stopPropagation();delRate(${i})" title="Hapus">&times;</b>
+    </span>`).join("");
+}
+function useRate(i) { document.getElementById("rate").value = fmtNum(state.saved[i].rate); calc("robux"); }
+function saveRate() {
+  const rate = num(document.getElementById("rate").value);
+  if (rate <= 0) return toast("Isi rate dulu.", "error");
+  const label = document.getElementById("new-label").value.trim().slice(0, 24);
+  state.saved.push({ label, rate });
+  document.getElementById("new-label").value = "";
+  persist(); renderChips(); toast("Rate disimpan.", "success");
+}
+function delRate(i) { state.saved.splice(i, 1); persist(); renderChips(); }
+function resetCalc() { ["robux", "rupiah"].forEach(id => document.getElementById(id).value = ""); calc("robux"); }
+function copyResult() {
+  const t = `${document.getElementById("out-robux").textContent} = ${document.getElementById("out-price").textContent}`;
+  navigator.clipboard.writeText(t).then(() => toast("Disalin: " + t, "success"), () => toast("Gagal menyalin.", "error"));
+}
+
+// simpan di browser, lalu sinkron ke Firestore supaya sama di HP dan laptop
+function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  db.collection("settings").doc("robuxCalc").set(state).catch(() => {});
+}
+async function load() {
+  try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) {}
+  try {
+    const snap = await db.collection("settings").doc("robuxCalc").get();
+    if (snap.exists) Object.assign(state, snap.data());
+  } catch (e) {}
+  state.saved = Array.isArray(state.saved) ? state.saved : [];
+  document.getElementById("rate").value = fmtNum(state.rate || 140);
+  renderChips(); calc("robux");
+}
+
+function onAuthReady(user) {
+  hideLoader();
+  if (!requireOwner(user)) return;
+  load();
+}
+</script>
+<script src="../../js/fx.js"></script>
+</body>
+</html>
