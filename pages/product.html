@@ -202,10 +202,11 @@
     </div>
     <div id="co-step-3" style="display:none;">
       <div style="text-align:center;padding:24px 0;">
-        <div style="font-size:60px;margin-bottom:16px;color:var(--green);">✓</div>
-        <h3 style="font-family:var(--font-display);font-size:22px;font-weight:800;margin-bottom:8px;">Pesanan Dibuat!</h3>
+        <div id="co-icon" style="font-size:60px;margin-bottom:16px;color:var(--green);">✓</div>
+        <h3 id="co-title" style="font-family:var(--font-display);font-size:22px;font-weight:800;margin-bottom:8px;">Pesanan Dibuat!</h3>
         <p style="font-size:14px;color:var(--text-secondary);margin-bottom:4px;">Order ID: <strong id="co-order-id" style="color:var(--gold);font-family:var(--font-body);"></strong></p>
-        <p style="font-size:14px;color:var(--text-secondary);margin-bottom:24px;">Pesanan kamu sedang diproses. Selesaikan pembayaran sesuai instruksi.</p>
+        <p id="co-sub" style="font-size:14px;color:var(--text-secondary);margin-bottom:24px;">Pesanan kamu sedang diproses. Selesaikan pembayaran sesuai instruksi.</p>
+        <div id="co-pay-status" style="display:none;margin-bottom:20px;"></div>
         <div id="co-payment-instructions" style="background:var(--bg-panel);border:1px solid var(--border);border-radius:var(--radius);padding:20px;text-align:left;margin-bottom:24px;font-size:14px;"></div>
         <!-- Review akan muncul di halaman Pesanan setelah order disetujui -->
         <div style="display:flex;flex-direction:column;gap:10px;">
@@ -1308,8 +1309,9 @@ async function placeOrder() {
     if (selectedPayment.id === "qris") {
       const box = document.getElementById("co-payment-instructions");
       box.innerHTML = `<div id="co-dqris" style="text-align:center;"></div>
-        <div style="color:var(--text-secondary);margin-top:12px;line-height:1.7;">Nominal ${formatIDR(total)} sudah terisi otomatis. Cukup scan dan bayar, tidak perlu kirim bukti. Pesanan diproses setelah pembayaran dicek admin.</div>`;
+        <div style="color:var(--text-secondary);margin-top:12px;line-height:1.7;">Nominal ${formatIDR(total)} sudah terisi otomatis. Bayar <strong>persis</strong> sesuai nominal ini. Halaman ini akan berubah sendiri begitu pembayaran terdeteksi, jangan ditutup.</div>`;
       DoomQris.show(document.getElementById("co-dqris"), total, orderId);
+      watchQrisPayment(orderId, total);
     }
     document.getElementById("co-step-2").style.display = "none";
     document.getElementById("co-step-3").style.display = "block";
@@ -1338,6 +1340,62 @@ async function placeOrder() {
     toast("Gagal membuat pesanan. Coba lagi.", "error");
   }
   btn.disabled = false; btn.textContent = selectedPayment.id === "qris" ? "Buat Pesanan & Tampilkan QRIS" : "Bayar Sekarang →";
+}
+
+// Menunggu pembayaran QRIS: halaman ikut berubah otomatis begitu order dikonfirmasi
+let _payUnsub = null, _payTimer = null;
+function watchQrisPayment(orderId, total) {
+  const title = document.getElementById("co-title");
+  const sub = document.getElementById("co-sub");
+  const icon = document.getElementById("co-icon");
+  const box = document.getElementById("co-pay-status");
+  const instr = document.getElementById("co-payment-instructions");
+  const deadline = Date.now() + 2 * 60 * 60 * 1000;
+  title.textContent = "Menunggu Pembayaran";
+  sub.textContent = "Scan QRIS di bawah dan bayar sesuai nominal. Pesanan baru diproses setelah pembayaran masuk.";
+  icon.textContent = "⏳"; icon.style.color = "var(--gold)";
+  box.style.display = "block";
+  const fmt = ms => { const t = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60;
+    return (h ? h + ":" : "") + String(m).padStart(h ? 2 : 1, "0") + ":" + String(x).padStart(2, "0"); };
+  const paint = () => {
+    box.innerHTML = `<div style="display:inline-flex;align-items:center;gap:10px;background:var(--bg-panel);border:1px solid var(--border);border-radius:999px;padding:10px 18px;font-size:13px;">
+      <span style="width:10px;height:10px;border-radius:50%;background:var(--gold);display:inline-block;animation:pulse 1.2s infinite;"></span>
+      Menunggu pembayaran masuk... <strong>${fmt(deadline - Date.now())}</strong></div>`;
+  };
+  paint();
+  clearInterval(_payTimer); _payTimer = setInterval(paint, 1000);
+  if (!document.getElementById("pay-pulse-style")) {
+    const st = document.createElement("style"); st.id = "pay-pulse-style";
+    st.textContent = "@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}"; document.head.appendChild(st);
+  }
+  if (_payUnsub) _payUnsub();
+  _payUnsub = db.collection("orders").doc(orderId).onSnapshot(snap => {
+    if (!snap.exists) return;
+    const d = snap.data();
+    const paid = d.paymentVerified === true || d.status === "processing" || d.status === "success";
+    if (paid) {
+      clearInterval(_payTimer); _payUnsub && _payUnsub(); _payUnsub = null;
+      icon.textContent = "✓"; icon.style.color = "var(--green)";
+      title.textContent = d.status === "success" ? "Pesanan Selesai!" : "Pembayaran Diterima!";
+      sub.textContent = d.status === "success" ? "Item sudah dikirim ke akun kamu." : "Terima kasih! Pesanan kamu sedang diproses dan item segera dikirim.";
+      box.innerHTML = `<div style="display:inline-block;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35);color:#22c55e;border-radius:999px;padding:10px 18px;font-size:13px;font-weight:700;">✓ Pembayaran ${formatIDR(total)} terverifikasi</div>`;
+      instr.style.display = "none";
+      toast("Pembayaran diterima!", "success");
+    } else if (d.status === "failed") {
+      clearInterval(_payTimer); _payUnsub && _payUnsub(); _payUnsub = null;
+      icon.textContent = "✕"; icon.style.color = "#ef4444";
+      title.textContent = "Pesanan Dibatalkan";
+      sub.textContent = "Pesanan ini dibatalkan. Hubungi admin kalau kamu sudah terlanjur membayar.";
+      box.innerHTML = ""; instr.style.display = "none";
+    }
+  }, err => console.error("watchQrisPayment:", err));
+  // Lewat batas waktu: tampilkan info (order tetap pending, admin masih bisa cek manual)
+  setTimeout(() => {
+    if (_payUnsub) {
+      clearInterval(_payTimer);
+      box.innerHTML = `<div style="color:var(--text-secondary);font-size:13px;">Batas waktu pembayaran habis. Kalau kamu sudah bayar, hubungi admin via WhatsApp dengan Order ID di atas.</div>`;
+    }
+  }, 2 * 60 * 60 * 1000 + 500);
 }
 
 async function handleGoogleLogin() {
