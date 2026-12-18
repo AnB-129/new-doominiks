@@ -31,7 +31,8 @@
     <div class="on-brand">DOOMINIKS <span>STORE</span></div>
     <button class="on-find" data-open>Cari menu <kbd>Ctrl K</kbd></button>
     ${GROUPS.map(g => `<div class="on-group">${g[0]}</div>${g[1].map(x => item("on-link", ...x)).join("")}`).join("")}
-    <a class="on-link" href="../../index.html" style="margin-top:12px">${svg("store")}<span>Ke toko</span></a>
+    <button class="on-link" data-notif style="margin-top:12px"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4"/></svg><span data-notif-label>Notifikasi: mati</span></button>
+    <a class="on-link" href="../../index.html">${svg("store")}<span>Ke toko</span></a>
     <button class="on-link on-out" onclick="signOut()">Keluar</button>
   </aside>
   <header class="on-top"><span>${title}</span><button data-open>Cari menu</button></header>
@@ -85,14 +86,105 @@
     main.prepend(top);
     new MutationObserver(labelTables).observe(main, { childList: true, subtree: true });
     labelTables();
-    // jumlah pesanan pending dan chat belum dibaca
+    // jumlah pesanan pending dan chat belum dibaca + notifikasi realtime
     let subs = [];
     firebase.auth().onAuthStateChanged(u => {
       subs.forEach(stop => stop()); subs = [];
       if (!u || typeof isOwner !== "function" || !isOwner(u.uid)) return;
       const fs = firebase.firestore();
-      subs.push(fs.collection("orders").where("status", "==", "pending").onSnapshot(s => setBadge("orders", s.size), () => {}));
-      subs.push(fs.collection("chats").where("unreadByOwner", ">", 0).onSnapshot(s => setBadge("chat", s.size), () => {}));
+
+      // ---- Notifikasi ----
+      const KEY = "doom-owner-notif";
+      const LAST_KEY = "doom-owner-last-order-ms";
+      const notifBtns = [...document.querySelectorAll("[data-notif]")];
+      const notifOn = () => localStorage.getItem(KEY) === "1" && "Notification" in window && Notification.permission === "granted";
+      const refreshNotifLabel = () => {
+        let t = "Notifikasi: mati";
+        if (!("Notification" in window)) t = "Notifikasi: tidak didukung";
+        else if (Notification.permission === "denied") t = "Notifikasi: diblokir browser";
+        else if (notifOn()) t = "Notifikasi: hidup";
+        document.querySelectorAll("[data-notif-label]").forEach(l => (l.textContent = t));
+      };
+      refreshNotifLabel();
+      notifBtns.forEach(b => b.addEventListener("click", async () => {
+        if (!("Notification" in window)) { window.toast && toast("Browser ini tidak mendukung notifikasi.", "error"); return; }
+        if (notifOn()) { localStorage.setItem(KEY, "0"); refreshNotifLabel(); window.toast && toast("Notifikasi browser dimatikan.", "info"); return; }
+        let perm = Notification.permission;
+        if (perm === "default") perm = await Notification.requestPermission();
+        if (perm === "granted") {
+          localStorage.setItem(KEY, "1"); refreshNotifLabel();
+          beep(); window.toast && toast("Notifikasi hidup. Berlaku selama panel owner terbuka.", "success");
+        } else {
+          refreshNotifLabel();
+          window.toast && toast("Izin notifikasi ditolak. Aktifkan lewat ikon gembok di address bar.", "error");
+        }
+      }));
+
+      let audioCtx = null;
+      const unlock = () => { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (_) {} };
+      document.addEventListener("click", unlock, { once: true });
+      function beep() {
+        try {
+          unlock(); if (!audioCtx) return;
+          [880, 1175].forEach((f, i) => {
+            const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * 0.18;
+            o.frequency.value = f; o.type = "sine";
+            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+            o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + 0.18);
+          });
+        } catch (_) {}
+      }
+      const baseTitle = document.title; let unseen = 0, flash = null;
+      function flashTitle(msg) {
+        unseen++;
+        if (document.hasFocus()) { unseen = 0; return; }
+        clearInterval(flash); let on = false;
+        flash = setInterval(() => { document.title = (on = !on) ? `(${unseen}) ${msg}` : baseTitle; }, 1000);
+      }
+      window.addEventListener("focus", () => { clearInterval(flash); document.title = baseTitle; unseen = 0; });
+      function alertOwner(title, body, url) {
+        beep(); flashTitle(title);
+        window.toast && toast(`${title} — ${body}`, "info", 6000);
+        if (notifOn()) {
+          try {
+            const n = new Notification(title, { body, tag: title + body, icon: document.querySelector('link[rel="icon"]')?.href });
+            n.onclick = () => { window.focus(); if (url) location.href = url; n.close(); };
+          } catch (_) { /* HP/Android: Notification() tidak tersedia, toast + bunyi tetap jalan */ }
+        }
+      }
+
+      // ---- Pesanan pending ----
+      let firstOrders = true; const seenOrders = new Set();
+      subs.push(fs.collection("orders").where("status", "==", "pending").onSnapshot(s => {
+        setBadge("orders", s.size);
+        const lastSeen = Number(localStorage.getItem(LAST_KEY) || 0);
+        let maxMs = lastSeen, missed = 0;
+        s.docChanges().forEach(c => {
+          if (c.type !== "added") return;
+          const o = c.doc.data(), ms = o.createdAt && o.createdAt.toMillis ? o.createdAt.toMillis() : 0;
+          if (ms > maxMs) maxMs = ms;
+          if (seenOrders.has(c.doc.id)) return;
+          seenOrders.add(c.doc.id);
+          if (firstOrders) { if (lastSeen && ms > lastSeen) missed++; return; }
+          alertOwner("Pesanan baru", `${o.productName || "Produk"} — ${o.itemName || ""} • ${typeof formatIDR === "function" ? formatIDR(o.total || 0) : o.total}`, "orders.html");
+        });
+        if (firstOrders && missed) alertOwner("Pesanan baru", `${missed} pesanan masuk sejak terakhir kamu buka panel`, "orders.html");
+        if (maxMs > lastSeen) localStorage.setItem(LAST_KEY, String(maxMs));
+        firstOrders = false;
+      }, () => {}));
+
+      // ---- Chat belum dibaca ----
+      let firstChats = true; const chatUnread = {};
+      subs.push(fs.collection("chats").where("unreadByOwner", ">", 0).onSnapshot(s => {
+        setBadge("chat", s.size);
+        s.docChanges().forEach(c => {
+          const n = (c.doc.data().unreadByOwner) || 0, prev = chatUnread[c.doc.id] || 0;
+          if (c.type === "removed") { delete chatUnread[c.doc.id]; return; }
+          chatUnread[c.doc.id] = n;
+          if (!firstChats && n > prev) alertOwner("Pesan baru", "Ada pesan baru dari pelanggan di Chat CS", "chat.html");
+        });
+        firstChats = false;
+      }, () => {}));
     });
   });
 })();
