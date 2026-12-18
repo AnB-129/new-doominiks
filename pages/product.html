@@ -695,7 +695,7 @@ async function checkRobloxUsername(username) {
   const errCard = document.getElementById("roblox-error-card");
   if (!icon) return;
 
-  const WORKER_PROXY = "https://order-notify.niksstoree.workers.dev/notify/?url=";
+  const WORKER_PROXY = "https://quiet-moon-d034roblox-proxy.niksstoree.workers.dev/?url=";
   const TIMEOUT = 12000;
 
   // Fungsi fetch dengan retry otomatis (max 3x)
@@ -1224,7 +1224,7 @@ async function selectPayment(id) {
 
 // URL Cloudflare Worker notifikasi pesanan (lihat worker/order-notify-worker.js).
 // Isi setelah worker di-deploy, mis. "https://doominiks-order-notify.niksstoree.workers.dev/notify". Kosong = dimatikan.
-const ORDER_NOTIFY_URL = "";
+const ORDER_NOTIFY_URL = "https://order-notify.niksstoree.workers.dev/notify";
 async function notifyOrderToOwner(orderId) {
   if (!ORDER_NOTIFY_URL || !currentUser) return;
   try {
